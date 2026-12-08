@@ -167,8 +167,14 @@ h3{font-size:1.15rem;font-weight:800;letter-spacing:.04em}
 .scale i{width:18px;height:10px;border-radius:3px;display:inline-block}
 .musc-top{display:flex;flex-wrap:wrap;gap:6px}
 .musc-empty{margin:0;font-size:.88rem;color:var(--muted)}
-.musc-foot{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:.85rem}
-.musc-foot .reset{padding:0}
+.musc-foot{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:12px}
+.week-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;border:1px solid var(--line);background:var(--bg);border-radius:12px;padding:11px 14px;font-weight:700;font-size:.92rem}
+.week-btn:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+.week-btn:disabled{opacity:.45;cursor:default}
+.week-ask{display:grid;gap:8px;font-size:.88rem}
+.week-ask .actions{gap:8px}
+.week-ask .primary{background:var(--hot);padding:10px 16px}
+.week-sum{font-size:.8rem;color:var(--muted);text-align:center}
 /* inicio: cabecera con engranaje */
 .hero{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 .hero>div{min-width:0}
@@ -690,6 +696,7 @@ function heatMap(parts,w,label){
 }
 let weekAsk=false;
 function muscCard(){
+  const sets=DAYS.reduce((t,d)=>t+d.ex.reduce((u,e,i)=>u+doneOf(d.n,i).filter(Boolean).length,0),0);
   const w=workload(), all=Object.keys(NAMES), hit=all.filter(m=>w[m]>0), top=hit.sort((a,b)=>w[b]-w[a]).slice(0,5);
   const sw=c=>`<i class="${c}" style="background:${c==='mb'?'var(--body)':c==='l4'?'var(--hot)':`color-mix(in srgb,var(--hot) ${{l1:30,l2:55,l3:78}[c]}%,var(--body))`}"></i>`;
   return `<section class="musc" aria-label="Músculos trabajados">
@@ -699,10 +706,12 @@ function muscCard(){
       <figure>${heatMap(BACK,w,'Espalda: músculos trabajados')}<figcaption>Espalda</figcaption></figure>
     </div>
     <div class="scale">${sw('mb')}Sin trabajar ${sw('l1')}${sw('l2')}${sw('l3')}${sw('l4')} 6 series o más</div>
-    ${hit.length?`<div class="musc-top">${top.map(m=>`<span class="chip">${NAMES[m]} · ${(Math.round(w[m]*2)/2).toString().replace('.',',')} series</span>`).join('')}</div>`
+    ${hit.length?`<div class="musc-top">${top.map(m=>`<span class="chip">${NAMES[m]} · ${(Math.round(w[m]*2)/2).toString().replace('.',',')} serie${Math.round(w[m]*2)/2===1?'':'s'}</span>`).join('')}</div>`
       :'<p class="musc-empty">Marca tus series en cada ejercicio y aquí se irán pintando los músculos que trabajas.</p>'}
-    ${hit.length?`<div class="musc-foot">${weekAsk?`<span>¿Borrar las series marcadas de todos los días?</span><button class="linkbtn" id="weekYes">Sí, empezar de cero</button><button class="reset" id="weekNo">Cancelar</button>`
-      :`<button class="reset" id="weekNew">Empezar semana nueva</button>`}</div>`:''}
+    <div class="musc-foot">${weekAsk?`<div class="week-ask" role="alert"><span>Se borrarán las series marcadas de todos los días de «${esc(CFG.title||'Mi rutina')}». La figura vuelve a quedar sin pintar.</span>
+      <div class="actions"><button class="primary" id="weekYes">Reiniciar semana</button><button class="ghost" id="weekNo">Cancelar</button></div></div>`
+      :`<button class="week-btn" id="weekNew"${sets?'':' disabled'}>↺ Reiniciar semana</button>
+      <span class="week-sum">${sets?`${sets} serie${sets>1?'s':''} marcada${sets>1?'s':''} esta semana en todos los días`:'Aún no hay series marcadas esta semana'}</span>`}</div>
   </section>`;
 }
 function bodyMap(parts,prim,sec,label){
@@ -1100,7 +1109,7 @@ $('#home').addEventListener('click',e=>{
   if(e.target.closest('#libBtn')){openLib(); return;}
   if(e.target.closest('#weekNew')){weekAsk=true; renderHome(); $('#weekYes').focus(); return;}
   if(e.target.closest('#weekNo')){weekAsk=false; renderHome(); return;}
-  if(e.target.closest('#weekYes')){weekAsk=false; prog={}; save(); stopRest(); renderHome(); toast('Semana nueva: series en cero'); return;}
+  if(e.target.closest('#weekYes')){weekAsk=false; prog={}; save(); stopRest(); renderHome(); toast('Semana reiniciada'); return;}
   const b=e.target.closest('.day'); if(b){renderDay(+b.dataset.d); show('dayView');}
 });
 $('#cfgView').addEventListener('click',cfgAct);
