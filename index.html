@@ -219,6 +219,9 @@ h3{font-size:1.15rem;font-weight:800;letter-spacing:.04em}
 .stepper b{min-width:2.2ch;text-align:center;font:800 1.3rem/1 var(--f-display);font-variant-numeric:tabular-nums}
 .cfg-day{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px;display:grid;gap:10px}
 .cfg-day header{display:flex;justify-content:space-between;align-items:baseline}
+.switch{grid-template-columns:auto 1fr;align-items:start;cursor:pointer}
+.switch input{width:22px;height:22px;margin:0;accent-color:var(--accent)}
+.switch small{display:block;color:var(--muted);font-size:.84rem}
 .cfg-ex{display:grid;gap:8px;padding:10px;border-radius:12px;background:var(--bg)}
 .cfg-ex .sel{width:100%;font-weight:700}
 .cfg-line{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
@@ -965,6 +968,7 @@ function renderCfg(err){
         <button class="addex" data-act="add" data-d="${i}">+ Agregar ejercicio</button>
       </div>`).join('')}
     ${err?`<p class="err" role="alert">${err}</p>`:''}
+    <label class="cfg-day switch"><input type="checkbox" id="bgBell"${bgOn?' checked':''}><span><b>Campana con la app minimizada</b><small>Avisa el fin del descanso aunque estés en otra app. Mientras está minimizada puede pausar tu música.</small></span></label>
     <div class="actions">
       <button class="primary" data-act="save">Guardar rutina</button>
       <button class="reset" data-act="restore">Restaurar rutina original</button>
@@ -996,6 +1000,7 @@ function cfgAct(e){
 }
 function cfgInput(e){
   const t=e.target;
+  if(t.id==='bgBell'){bgOn=t.checked; try{localStorage.setItem(KEY+'.bg',bgOn?'1':'0')}catch(_){} return;}
   if(t.id==='cfgTitle'){draft.title=t.value; return;}
   if(t.dataset.df==='name'){ const v=t.value.trim(); if(v) draft.days[+t.dataset.d].name=v; else delete draft.days[+t.dataset.d].name; return; }
   const f=t.dataset.f, row=t.closest('.cfg-ex'); if(!f||!row) return;
@@ -1026,8 +1031,49 @@ const isSuper=e=>parseRest(e.rest)===0;
 const RT={end:0,total:0,iv:0,lbl:'',hide:0,lock:null,ac:null};
 const fmt=x=>Math.floor(x/60)+':'+String(x%60).padStart(2,'0');
 function unlockAudio(){try{RT.ac=RT.ac||new (window.AudioContext||window.webkitAudioContext)(); if(RT.ac.state==='suspended') RT.ac.resume();}catch(e){}}
-function beep(){try{const ac=RT.ac; if(!ac) return; [0,.35,.7].forEach((d,i)=>{const o=ac.createOscillator(),g=ac.createGain(); o.frequency.value=i===2?1175:880; o.connect(g); g.connect(ac.destination);
-  const t=ac.currentTime+d; g.gain.setValueAtTime(.0001,t); g.gain.exponentialRampToValueAtTime(.35,t+.02); g.gain.exponentialRampToValueAtTime(.0001,t+.25); o.start(t); o.stop(t+.27);});}catch(e){}}
+/* campana de ring: tres golpes de metal, generados por código (sin archivos). Devuelve las muestras a la frecuencia pedida. */
+const BELL={}, BELL_S=3.8;
+function bell(sr){
+  if(BELL[sr]) return BELL[sr];
+  const n=Math.floor(sr*BELL_S), out=new Float32Array(n);
+  const P=[[1,1,1.5],[1.004,.6,1.4],[1.52,.55,1.1],[2.03,.75,.95],[2.74,.6,.7],[3.41,.4,.5],[4.18,.35,.36],[5.43,.25,.22],[6.8,.16,.13]]; // relación, fuerza, segundos
+  [0,.4,.8].forEach((t0,h)=>{ const a=Math.floor(t0*sr), g=h===2?1:.85;
+    for(const [q,v,d] of P){ const f=880*q; if(f>sr*.46) continue; const w=2*Math.PI*f/sr, dec=h===2?d*1.25:d;
+      for(let k=a;k<n;k++){ const t=(k-a)/sr; out[k]+=g*v*Math.exp(-t/dec*2.2)*Math.min(1,t*1500)*Math.sin(w*(k-a)); } }
+    for(let k=a;k<a+sr*.012;k++) out[k]+=(Math.random()*2-1)*1.4*Math.exp(-(k-a)/sr*350); });
+  let m=0; for(const x of out) m=Math.max(m,Math.abs(x));
+  for(let k=0;k<n;k++) out[k]=Math.tanh(out[k]/m*1.9)*.95*Math.min(1,(n-k)/(sr*.3));
+  return BELL[sr]=out;
+}
+/* Con la app a la vista suena por Web Audio, que se mezcla con tu música.
+   Minimizada, los relojes de la página se frenan: ahí toma el relevo un audio que ya trae el silencio del descanso y la campana al final. */
+const BG=new Audio(); BG.preload='auto'; let bgUrl='', bgFor=0, bgOn=true;
+try{bgOn=localStorage.getItem(KEY+'.bg')!=='0'}catch(e){}
+function bgBuild(sec){
+  if(bgFor===sec) return; const sr=16000, b=bell(sr), sil=Math.round(sec*sr), n=sil+b.length, buf=new ArrayBuffer(44+n*2), v=new DataView(buf), pcm=new Int16Array(buf,44);
+  const str=(o,t)=>{for(let k=0;k<t.length;k++) v.setUint8(o+k,t.charCodeAt(k))};
+  str(0,'RIFF'); v.setUint32(4,36+n*2,true); str(8,'WAVEfmt '); v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
+  v.setUint32(24,sr,true); v.setUint32(28,sr*2,true); v.setUint16(32,2,true); v.setUint16(34,16,true); str(36,'data'); v.setUint32(40,n*2,true);
+  for(let k=0;k<sil;k++) pcm[k]=(k%400)<200?14:-14; // zumbido inaudible: evita que el celular lo tome por silencio y lo corte
+  for(let k=0;k<b.length;k++) pcm[sil+k]=b[k]*32000;
+  if(bgUrl) URL.revokeObjectURL(bgUrl); bgUrl=URL.createObjectURL(new Blob([buf],{type:'audio/wav'})); BG.src=bgUrl; bgFor=sec;
+}
+function cancelBell(){ if(RT.src){try{RT.src.stop()}catch(e){} RT.src=null;} }
+function playBell(delay){ try{ const ac=RT.ac; if(!ac) return; cancelBell(); const d=bell(ac.sampleRate), b=ac.createBuffer(1,d.length,ac.sampleRate); b.copyToChannel(d,0);
+  RT.src=ac.createBufferSource(); RT.src.buffer=b; RT.src.connect(ac.destination); RT.src.start(ac.currentTime+Math.max(0,delay)); }catch(e){} }
+function armBell(){ if(!RT.end) return; playBell((RT.end-Date.now())/1000); try{ if(bgOn) bgBuild(RT.total); }catch(e){} }
+function bgStop(){ try{BG.pause(); if('mediaSession' in navigator) navigator.mediaSession.metadata=null;}catch(e){} }
+BG.addEventListener('ended',bgStop);
+async function bgStart(){
+  if(!bgOn||!RT.end||!RT.ac) return;
+  try{ bgBuild(RT.total); BG.currentTime=Math.max(0,RT.total-(RT.end-Date.now())/1000); await BG.play();
+    if(!document.hidden) return bgStop();
+    cancelBell();
+    if('mediaSession' in navigator) navigator.mediaSession.metadata=new MediaMetadata({title:'Descanso',artist:RT.lbl,album:CFG.title||'Full Body',artwork:[{src:'icon-512.png',sizes:'512x512',type:'image/png'}]});
+  }catch(e){}
+}
+// tras recargar la página, el navegador solo permite sonido después de un toque
+document.addEventListener('pointerdown',()=>{ const had=!!RT.ac; unlockAudio(); if(!had) armBell(); },{passive:true});
 async function wake(on){try{ if(on&&!RT.lock&&navigator.wakeLock) RT.lock=await navigator.wakeLock.request('screen'); if(!on&&RT.lock){RT.lock.release(); RT.lock=null;} }catch(e){RT.lock=null}}
 function saveRest(){try{RT.end?localStorage.setItem(KEY+'.rest',JSON.stringify({end:RT.end,total:RT.total,lbl:RT.lbl})):localStorage.removeItem(KEY+'.rest')}catch(e){}}
 function startRest(sec,lbl,silent){
@@ -1035,7 +1081,7 @@ function startRest(sec,lbl,silent){
   clearTimeout(RT.hide); RT.total=sec; RT.end=Date.now()+sec*1000; RT.lbl=lbl;
   $('#rest').hidden=false; $('#rest').classList.remove('done'); document.body.classList.add('resting');
   $('#restLbl').textContent=lbl; saveRest(); wake(true);
-  clearInterval(RT.iv); RT.iv=setInterval(tickRest,250); tickRest();
+  clearInterval(RT.iv); RT.iv=setInterval(tickRest,250); bgStop(); if(!silent) armBell(); tickRest();
 }
 function tickRest(){
   const left=Math.max(0,Math.ceil((RT.end-Date.now())/1000));
@@ -1046,14 +1092,21 @@ function tickRest(){
 function endRest(){
   clearInterval(RT.iv); RT.end=0; saveRest(); wake(false);
   $('#rest').classList.add('done'); $('#restTime').textContent='¡Listo!'; $('#restLbl').textContent='A la siguiente serie';
-  beep(); try{navigator.vibrate&&navigator.vibrate([200,100,200,100,400])}catch(e){}
+  try{navigator.vibrate&&navigator.vibrate([200,100,200,100,400])}catch(e){}
   RT.hide=setTimeout(stopRest,5000);
 }
-function stopRest(){clearInterval(RT.iv); clearTimeout(RT.hide); RT.end=0; saveRest(); wake(false); $('#rest').hidden=true; document.body.classList.remove('resting');}
-$('#restAdd').addEventListener('click',()=>{ if(!RT.end){startRest(15,'Descanso extra');return;} RT.end+=15000; RT.total+=15; saveRest(); tickRest(); });
+function stopRest(){cancelBell(); bgStop(); clearInterval(RT.iv); clearTimeout(RT.hide); RT.end=0; saveRest(); wake(false); $('#rest').hidden=true; document.body.classList.remove('resting');}
+$('#restAdd').addEventListener('click',()=>{ if(!RT.end){startRest(15,'Descanso extra');return;} RT.end+=15000; RT.total+=15; saveRest(); armBell(); tickRest(); });
 $('#restSkip').addEventListener('click',stopRest);
-document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&RT.end){ wake(true); tickRest(); }});
-try{const r=JSON.parse(localStorage.getItem(KEY+'.rest')); if(r&&r.end>Date.now()){ startRest(r.total,r.lbl,true); RT.end=r.end; tickRest(); }}catch(e){}
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){ bgStart(); return; }
+  if(!RT.end) return;
+  const left=(RT.end-Date.now())/1000, rang=!BG.paused&&BG.currentTime>=RT.total-.3||BG.ended;
+  if(RT.ac&&RT.ac.state!=='running') RT.ac.resume().catch(()=>{});
+  if(left>0){ bgStop(); armBell(); } else if(!rang&&left>-60) playBell(0);
+  wake(true); tickRest();
+});
+try{const r=JSON.parse(localStorage.getItem(KEY+'.rest')); if(r&&r.end>Date.now()){ startRest(r.total,r.lbl,true); RT.end=r.end; armBell(); tickRest(); }}catch(e){}
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('show'),1800)}
 
 
