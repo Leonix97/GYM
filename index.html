@@ -42,7 +42,12 @@
 }
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--ink);font:15px/1.5 var(--f-body)}
-button{font:inherit;color:inherit;cursor:pointer}
+/* sin el rectángulo celeste que el navegador pone al tocar; la respuesta al toque sigue la forma de cada botón */
+html{-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none;transition:transform .12s,filter .12s}
+button:active:not(:disabled),.filebtn:active{transform:scale(.97);filter:brightness(1.12)}
+.set:active{transform:scale(.9)!important}
+@media (prefers-reduced-motion: reduce){button:active,.set:active{transform:none!important}}
 button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .app{max-width:560px;margin:0 auto;padding-block:18px 48px;
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
