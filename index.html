@@ -93,6 +93,8 @@ h3{font-size:1.15rem;font-weight:800;letter-spacing:.04em}
 .ex .sr{font:800 1.5rem/1 var(--f-display);text-align:right;font-variant-numeric:tabular-nums}
 .ex .sr small{display:block;font:600 .7rem var(--f-body);color:var(--muted);letter-spacing:.06em;text-transform:uppercase;margin-top:3px}
 .ex.done .sr{color:var(--accent)}
+.ex.now{border:2px solid var(--accent);background:var(--accent-soft)}
+.ex.now .tag{display:table;margin-bottom:4px;background:var(--accent);color:var(--surface)}
 .reset{justify-self:start;border:0;background:none;color:var(--muted);font-size:.85rem;text-decoration:underline;padding:4px 0}
 
 /* detalle */
@@ -235,8 +237,16 @@ h3{font-size:1.15rem;font-weight:800;letter-spacing:.04em}
 button.stat{text-align:left;font:inherit;color:inherit;cursor:pointer;display:block}
 button.stat:hover{border-color:var(--accent)}
 .stat small{display:block;margin-top:6px;font-size:.72rem;font-weight:700;color:var(--accent)}
-.rest{position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -6px 20px rgb(0 0 0 / .08);
-  padding-top:10px;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--surface);box-shadow:0 -6px 20px rgb(0 0 0 / .12);padding-bottom:env(safe-area-inset-bottom,0px)}
+.rest,.setbar{border-top:1px solid var(--line);padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.setbar-in{max-width:560px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.setbar-t{min-width:0;display:grid;gap:2px}
+.setbar-t b{font:800 1.25rem/1.1 var(--f-display);text-transform:uppercase;letter-spacing:.02em}
+.setbar-t{flex:none;white-space:nowrap}
+.setbar .sets{flex-wrap:nowrap;gap:8px;min-width:0;overflow-x:auto;scrollbar-width:none;padding-block:2px}
+.setbar .sets::-webkit-scrollbar{display:none}
+.setbar .set{flex:none}
+.set.next{border-color:var(--accent);color:var(--accent)}
 .rest-in{max-width:560px;margin:0 auto;display:flex;align-items:center;gap:12px}
 .ring{width:58px;height:58px;flex:none;transform:rotate(-90deg)}
 .ring circle{fill:none;stroke-width:6}
@@ -249,8 +259,10 @@ button.stat:hover{border-color:var(--accent)}
 .rest.done .rest-time{color:var(--hot)}
 .rest button{border:1px solid var(--line);background:var(--surface);border-radius:10px;height:40px;padding:0 12px;font-weight:700;font-size:.85rem;flex:none}
 .rest button:hover{border-color:var(--accent)}
-body.resting .app{padding-bottom:110px}
-body.resting .toast{bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+body.resting .app,body.exopen .app{padding-bottom:110px}
+body.resting.exopen .app{padding-bottom:190px}
+body.resting .toast,body.exopen .toast{bottom:calc(92px + env(safe-area-inset-bottom,0px))}
+body.resting.exopen .toast{bottom:calc(168px + env(safe-area-inset-bottom,0px))}
 @media (prefers-reduced-motion: reduce){.ring .fg{transition:none}}
 .hero-btns{display:flex;gap:8px;flex:none}
 .day .focus{font-size:.8rem;font-weight:700;color:var(--accent);margin-top:-4px}
@@ -292,6 +304,7 @@ body.resting .toast{bottom:calc(96px + env(safe-area-inset-bottom,0px))}
   <section class="screen" id="swapView" hidden></section>
   <section class="screen" id="libView" hidden></section>
 </div>
+<div class="dock">
 <div class="rest" id="rest" hidden role="timer" aria-live="off">
   <div class="rest-in">
     <svg class="ring" viewBox="0 0 58 58" aria-hidden="true"><circle class="bg" cx="29" cy="29" r="25"/><circle class="fg" id="restRing" cx="29" cy="29" r="25" stroke-dasharray="157.1" stroke-dashoffset="0"/></svg>
@@ -299,6 +312,8 @@ body.resting .toast{bottom:calc(96px + env(safe-area-inset-bottom,0px))}
     <button id="restAdd" aria-label="Sumar 15 segundos">+15 s</button>
     <button id="restSkip">Saltar</button>
   </div>
+</div>
+<div class="setbar" id="setbar" hidden role="group" aria-label="Marca tus series"></div>
 </div>
 <div class="toast" id="toast" role="status"></div>
 
@@ -806,12 +821,14 @@ function show(id){
     try{ if(d1>d0) for(let k=d0+1;k<=d1;k++) history.pushState({fb:k},'');
          else if(d1<d0){ popSkip++; history.go(d1-d0); } }catch(e){}
   }
-  cur=id;
+  cur=id; $('#setbar').hidden=id!=='exView'; document.body.classList.toggle('exopen',id==='exView');
   ['home','dayView','exView','cfgView','swapView','libView'].forEach(s=>$('#'+s).hidden=s!==id); if(id!=='exView') stopAnim(); window.scrollTo(0,0);
 }
+/* volver del ejercicio a la lista dejando a la vista el ejercicio en el que vas */
+function backToDay(){ renderDay(curDay); show('dayView'); const e=$('#dayView .ex.now'); if(e) requestAnimationFrame(()=>e.scrollIntoView({block:'center'})); }
 function goBack(){
   if(cur==='dayView'){renderHome(); show('home');}
-  else if(cur==='exView'){renderDay(curDay); show('dayView');}
+  else if(cur==='exView') backToDay();
   else if(cur==='swapView'){renderEx(swapI); show('exView');}
   else if(cur==='cfgView'){draft=null; renderHome(); show('home');}
   else if(cur==='libView'){pending=null; renderHome(); show('home');}
@@ -844,18 +861,38 @@ function renderHome(){
     ${(CFG.info||[]).map(b=>`<details class="info"><summary>${esc(b.title||'Notas')}</summary><ul>${b.items.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></details>`).join('')}`;
 }
 function renderDay(n){
-  curDay=n; const d=DAYS[n-1];
+  curDay=n; const d=DAYS[n-1], now=currentEx(d);
   $('#dayView').innerHTML=`
     <div class="top"><button class="back" data-go="home" aria-label="Volver">←</button>
       <div style="min-width:0"><span class="k">${esc(d.focus||CFG.title||'Mi rutina')}</span><h2>${esc(dayTitle(d))}</h2></div></div>
     ${dayCard(d)}
     <div class="list">${d.ex.map((e,i)=>{const x=EX[e.id], dn=doneOf(n,i).filter(Boolean).length, sup=isSuper(e);return `
-      <button class="ex${dn>=e.sets?' done':''}${sup?' sup':''}" data-i="${i}">
+      <button class="ex${dn>=e.sets?' done':''}${sup?' sup':''}${i===now?' now':''}" data-i="${i}"${i===now?' aria-current="step"':''}>
         ${figSvg(x,1,'th')}
-        <span class="nm">${esc(exName(e))}<small>${esc(e.nota||GROUP[x.group])}${dn?` · ${dn}/${e.sets} hechas`:''}</small></span>
+        <span class="nm">${i===now?`<span class="tag">${dn?`Vas aquí · serie ${dn+1} de ${e.sets}`:'Sigue este'}</span>`:''}${esc(exName(e))}<small>${esc(e.nota||GROUP[x.group])}${dn?` · ${dn}/${e.sets} hechas`:''}</small></span>
         <span class="sr">${e.sets} × ${esc(e.reps)}<small>series × reps</small></span>
       </button>`}).join('')}</div>
     <button class="reset" id="resetDay">Reiniciar progreso del día</button>`;
+}
+/* barra de series: marcadas, la que sigue y el texto */
+function paintSets(i){
+  const n=DAYS[curDay-1].ex[i].sets, done=doneOf(curDay,i); let nx=-1;
+  for(let k=0;k<n;k++) if(!done[k]){nx=k;break;}
+  $('#setbar').querySelectorAll('.set').forEach((b,k)=>{b.setAttribute('aria-pressed',!!done[k]); b.classList.toggle('next',k===nx);});
+  const box=$('#setbar .sets'), q=box&&box.children[nx<0?n-1:nx]; if(q) box.scrollLeft=q.offsetLeft-box.offsetLeft-54;
+  $('#setLbl').textContent=nx<0?'Completado ✓':`Serie ${nx+1} de ${n}`;
+}
+/* ejercicio en el que vas: el último marcado; si ya está completo, el siguiente pendiente. En superserie alterna la pareja. */
+function currentEx(d){
+  const L=d.ex, dn=i=>setsDone(d,i), left=i=>i>=0&&i<L.length&&dn(i)<L[i].sets;
+  let c=prog['cur-'+d.n];
+  if(!(c>=0&&c<L.length)) c=L.reduce((a,e,i)=>dn(i)?i:a,-1);
+  if(c<0||!L.some((e,i)=>dn(i))) return -1;
+  if(isSuper(L[c])&&left(c+1)&&dn(c+1)<dn(c)) return c+1;
+  if(c>0&&isSuper(L[c-1])&&left(c-1)&&dn(c-1)<=dn(c)) return c-1;
+  if(left(c)) return c;
+  for(let k=1;k<=L.length;k++) if(left((c+k)%L.length)) return (c+k)%L.length;
+  return -1;
 }
 function renderEx(i){
   const s=DAYS[curDay-1].ex[i], x=EX[s.id];
@@ -877,7 +914,6 @@ function renderEx(i){
     </div>
     ${s.nota?`<p class="exnote">${esc(s.nota)}</p>`:''}
     <div class="swaprow"><button class="swapbtn" id="swapBtn">⇄ Cambiar ejercicio</button>${s.orig&&EX[s.orig]?`<span class="orig">Reemplaza a ${esc(s.origNombre||EX[s.orig].name)} · <button class="linkbtn" id="restoreBtn">Restaurar</button></span>`:''}</div>
-    <div class="block"><h3>Marca tus series</h3><div class="sets">${Array.from({length:s.sets},(_,k)=>`<button class="set" data-k="${k}" aria-pressed="${!!done[k]}" aria-label="Serie ${k+1}">${k+1}</button>`).join('')}</div></div>
     <div class="block"><h3>Músculos que trabajas</h3>
       <div class="maps">
         <figure>${bodyMap(FRONT,x.prim,x.sec,'Vista frontal')}<figcaption>Frente</figcaption></figure>
@@ -892,7 +928,9 @@ function renderEx(i){
     </div>
     `;
   $('#exView').dataset.i=i;
-  startAnim(x);
+  $('#setbar').innerHTML=`<div class="setbar-in"><div class="setbar-t"><span class="k">Marca tus series</span><b id="setLbl"></b></div><div class="sets">${Array.from({length:s.sets},(_,k)=>`<button class="set" data-k="${k}" aria-label="Serie ${k+1}">${k+1}</button>`).join('')}</div></div>`;
+  paintSets(i);
+  startAnim(x); requestAnimationFrame(()=>{if(cur==='exView') paintSets(+$('#exView').dataset.i)});
 }
 
 /* ---------- configuración ---------- */
@@ -1193,19 +1231,19 @@ $('#cfgView').addEventListener('input',cfgInput);
 $('#cfgView').addEventListener('change',cfgInput);
 $('#dayView').addEventListener('click',e=>{
   if(e.target.closest('[data-go=home]')){renderHome(); show('home'); return;}
-  if(e.target.closest('#resetDay')){DAYS[curDay-1].ex.forEach((_,i)=>delete prog[pk(curDay,i)]); save(); renderDay(curDay); toast('Progreso del día reiniciado'); return;}
+  if(e.target.closest('#resetDay')){DAYS[curDay-1].ex.forEach((_,i)=>delete prog[pk(curDay,i)]); delete prog['cur-'+curDay]; save(); renderDay(curDay); toast('Progreso del día reiniciado'); return;}
   const b=e.target.closest('.ex'); if(b){renderEx(+b.dataset.i); show('exView');}
 });
-$('#exView').addEventListener('click',e=>{
+const onEx=e=>{
   const i=+$('#exView').dataset.i;
-  if(e.target.closest('[data-go=day]')){renderDay(curDay); show('dayView'); return;}
+  if(e.target.closest('[data-go=day]')){backToDay(); return;}
   if(e.target.closest('#swapBtn')){openSwap(i); return;}
   if(e.target.closest('#restoreBtn')){swapI=i; applySwap(DAYS[curDay-1].ex[i].orig); return;}
   const st=e.target.closest('.set');
   if(st){
     const k=+st.dataset.k, arr=doneOf(curDay,i).slice(), n=DAYS[curDay-1].ex[i].sets;
-    arr[k]=!arr[k]; prog[pk(curDay,i)]=arr; save();
-    st.setAttribute('aria-pressed',!!arr[k]);
+    arr[k]=!arr[k]; prog[pk(curDay,i)]=arr; prog['cur-'+curDay]=i; save();
+    paintSets(i);
     if(arr[k]){
       const hechas=arr.filter(Boolean).length, sx=DAYS[curDay-1].ex[i], nm=exName(sx), sec=parseRest(sx.rest), nx=DAYS[curDay-1].ex[i+1];
       if(!sec){ toast(nx?'Superserie: pasa a '+exName(nx):'Sin descanso: sigue'); }
@@ -1215,7 +1253,8 @@ $('#exView').addEventListener('click',e=>{
     return;
   }
   if(e.target.closest('#restStart')){ const sx=DAYS[curDay-1].ex[i]; startRest(parseRest(sx.rest),exName(sx)); }
-});
+};
+$('#exView').addEventListener('click',onEx); $('#setbar').addEventListener('click',onEx);
 try{const st=history.state; if(st&&st.fb>0){popSkip++; history.go(-st.fb);}}catch(e){}
 renderHome();
 })();
