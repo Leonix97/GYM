@@ -87,7 +87,7 @@ h3{font-size:1.15rem;font-weight:800;letter-spacing:.04em}
 .list{display:grid;gap:8px}
 .ex{display:grid;grid-template-columns:62px 1fr auto;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:8px 14px 8px 8px;text-align:left}
 .ex:hover{border-color:var(--accent)}
-.ex .th{width:62px;height:62px;border-radius:10px;background:var(--bg)}
+.ex .th{width:62px;height:62px;border-radius:10px;background:var(--bg);object-fit:cover}
 .ex .nm{font-weight:700;font-size:1.02rem;min-width:0}
 .ex .nm small{display:block;font-weight:500;color:var(--muted);font-size:.8rem}
 .ex .sr{font:800 1.5rem/1 var(--f-display);text-align:right;font-variant-numeric:tabular-nums}
@@ -100,6 +100,10 @@ h3{font-size:1.15rem;font-weight:800;letter-spacing:.04em}
 /* detalle */
 .stage{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:10px;position:relative}
 .stage svg{display:block;width:100%;height:auto;max-height:340px}
+/* video del ejercicio: fondo siempre oscuro, igual al del video */
+.stage.vid{background:#181c22;border-color:#2a3038;padding:0;overflow:hidden;display:grid;place-items:center}
+.stage.vid video{display:block;width:100%;height:auto;max-height:min(56vh,440px);object-fit:contain;background:#181c22}
+.stage.vid .play{top:10px;right:10px;bottom:auto;width:36px;height:36px;padding:0;border-radius:50%;font-size:.72rem;line-height:1;display:grid;place-items:center;background:rgba(24,28,34,.82);border-color:#3a424d;color:#e8ecf1}
 .play{position:absolute;right:12px;bottom:12px;border:1px solid var(--line);background:var(--surface);border-radius:20px;padding:5px 12px;font-weight:600;font-size:.82rem}
 .phase{position:absolute;left:14px;bottom:14px;font-size:.78rem;color:var(--muted);font-weight:600}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
@@ -639,6 +643,15 @@ function loadProg(){try{prog=JSON.parse(localStorage.getItem(progKey()))||{}}cat
 const save=()=>{try{localStorage.setItem(progKey(),JSON.stringify(prog))}catch(e){}};
 if(migrated){ try{prog=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){prog={}} save(); saveLib(); } else loadProg();
 const exName=e=>e.nombre||EX[e.id].name;
+/* videos realistas: archivo en vid/ (.mp4 el video, -p.webp la portada, .webp la miniatura).
+   "nom" limita el video a la variante que muestra; sin "nom" vale para el ejercicio completo. */
+const VIDS=[
+  {id:'goblet',f:'goblet',w:468,h:960},
+  {id:'banca',nom:/suelo/i,f:'press-suelo',w:1014,h:620},
+  {id:'mancuerna',f:'remo-mano',w:836,h:620},
+];
+const vidOf=e=>VIDS.find(v=>v.id===e.id&&(!v.nom||v.nom.test(exName(e))));
+const thumb=e=>{const v=vidOf(e); return v?`<img class="th" src="vid/${v.f}.webp" alt="" width="62" height="62">`:figSvg(EX[e.id],1,'th');};
 const dayTitle=d=>d.name||('Día '+d.n);
 const pk=(d,i)=>d+'-'+i;
 const doneOf=(d,i)=>prog[pk(d,i)]||[];
@@ -864,14 +877,14 @@ function renderHome(){
     ${(CFG.info||[]).map(b=>`<details class="info"><summary>${esc(b.title||'Notas')}</summary><ul>${b.items.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></details>`).join('')}`;
 }
 function renderDay(n){
-  curDay=n; const d=DAYS[n-1], now=currentEx(d);
+  curDay=n; const d=DAYS[n-1], now=currentEx(d); setTimeout(()=>warmVids(d),600);
   $('#dayView').innerHTML=`
     <div class="top"><button class="back" data-go="home" aria-label="Volver">←</button>
       <div style="min-width:0"><span class="k">${esc(d.focus||CFG.title||'Mi rutina')}</span><h2>${esc(dayTitle(d))}</h2></div></div>
     ${dayCard(d)}
     <div class="list">${d.ex.map((e,i)=>{const x=EX[e.id], dn=doneOf(n,i).filter(Boolean).length, sup=isSuper(e);return `
       <button class="ex${dn>=e.sets?' done':''}${sup?' sup':''}${i===now?' now':''}" data-i="${i}"${i===now?' aria-current="step"':''}>
-        ${figSvg(x,1,'th')}
+        ${thumb(e)}
         <span class="nm">${i===now?`<span class="tag">${dn?`Vas aquí · serie ${dn+1} de ${e.sets}`:'Sigue este'}</span>`:''}${esc(exName(e))}<small>${esc(e.nota||GROUP[x.group])}${dn?` · ${dn}/${e.sets} hechas`:''}</small></span>
         <span class="sr">${e.sets} × ${esc(e.reps)}<small>series × reps</small></span>
       </button>`}).join('')}</div>
@@ -905,7 +918,7 @@ function renderEx(i){
     <div class="top"><button class="back" data-go="day" aria-label="Volver al día">←</button>
       <div style="min-width:0"><span class="k">${esc(dayTitle(DAYS[curDay-1]))} · ${GROUP[x.group]}</span><h2>${esc(exName(s))}</h2>
       ${x.custom?`<span class="k">Animación de referencia: ${esc(x.baseName)}</span>`:s.nombre&&s.nombre!==x.name?`<span class="k">Variante de ${esc(x.name)}</span>`:''}</div></div>
-    <div class="stage">
+    <div class="stage" id="stage">
       <svg id="fig" viewBox="0 0 200 210" role="img" aria-label="Animación de ${esc(exName(s))}">${figure(x,0)}</svg>
       <span class="phase" id="phase">Inicio</span>
       <button class="play" id="playBtn">❚❚ Pausa</button>
@@ -933,7 +946,7 @@ function renderEx(i){
   $('#exView').dataset.i=i;
   $('#setbar').innerHTML=`<div class="setbar-in"><div class="setbar-t"><span class="k">Marca tus series</span><b id="setLbl"></b></div><div class="sets">${Array.from({length:s.sets},(_,k)=>`<button class="set" data-k="${k}" aria-label="Serie ${k+1}">${k+1}</button>`).join('')}</div></div>`;
   paintSets(i);
-  startAnim(x); requestAnimationFrame(()=>{if(cur==='exView') paintSets(+$('#exView').dataset.i)});
+  startMove(s,x); requestAnimationFrame(()=>{if(cur==='exView') paintSets(+$('#exView').dataset.i)});
 }
 
 /* ---------- configuración ---------- */
@@ -1022,7 +1035,31 @@ function startAnim(x){
   if(st.run) st.raf=requestAnimationFrame(loop); else {btn.textContent='▶ Ver movimiento'; draw(1);}
   anim=st;
 }
-function stopAnim(){ if(anim){anim.run=false; cancelAnimationFrame(anim.raf); anim=null;} }
+/* muestra el video del ejercicio si existe; si no se puede cargar (sin internet la primera vez), queda la figura animada */
+function startMove(e,x){
+  const v=vidOf(e); if(!v){ startAnim(x); return; }
+  stopAnim();
+  const st=$('#stage'), fig=$('#fig'), ph=$('#phase'), btn=$('#playBtn'), vd=document.createElement('video');
+  const me={run:false,raf:0,vd,url:''}; anim=me;
+  vd.muted=true; vd.defaultMuted=true; vd.loop=true; vd.playsInline=true; vd.setAttribute('muted',''); vd.setAttribute('playsinline',''); vd.disableRemotePlayback=true;
+  vd.width=v.w; vd.height=v.h; vd.style.aspectRatio=v.w+'/'+v.h; vd.poster='vid/'+v.f+'-p.webp';
+  vd.setAttribute('aria-label','Video de '+exName(e)); st.classList.add('vid'); fig.hidden=true; fig.style.display='none'; ph.hidden=true; st.prepend(vd);
+  const lbl=()=>{btn.textContent=vd.paused?'▶':'❚❚'; btn.setAttribute('aria-label',vd.paused?'Ver movimiento':'Pausar video');}; btn.textContent='…'; btn.setAttribute('aria-label','Cargando video');
+  vd.onplay=vd.onpause=lbl;
+  const toggle=()=>{ if(!me.url) return; me.user=!vd.paused; if(vd.paused) vd.play().catch(lbl); else vd.pause(); }; btn.onclick=toggle; vd.onclick=toggle;
+  const fail=()=>{ if(anim!==me) return; vd.remove(); st.classList.remove('vid'); fig.hidden=false; fig.style.display=''; ph.hidden=false; btn.removeAttribute('aria-label'); btn.textContent='❚❚ Pausa'; startAnim(x); };
+  fetch('vid/'+v.f+'.mp4').then(r=>{if(!r.ok) throw 0; return r.blob();}).then(b=>{
+    if(anim!==me) return;
+    me.url=URL.createObjectURL(b.type.startsWith('video')?b:new Blob([b],{type:'video/mp4'}));
+    vd.onerror=fail; vd.src=me.url; if(reduce) lbl(); else vd.play().catch(lbl);
+  }).catch(fail);
+}
+/* al volver a la app, el video sigue donde estaba */
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&anim&&anim.vd&&anim.url&&!reduce&&!anim.user) anim.vd.play().catch(()=>{}); });
+/* deja guardados los videos del día para verlos sin internet en pleno entrenamiento */
+const warmed={};
+function warmVids(d){ const c=navigator.connection; if(c&&c.saveData) return; d.ex.map(vidOf).forEach(v=>{ if(v&&!warmed[v.f]){ warmed[v.f]=1; fetch('vid/'+v.f+'.mp4').then(r=>r.blob()).catch(()=>{delete warmed[v.f];}); } }); }
+function stopAnim(){ if(anim&&anim.vd){ const a=anim; anim=null; a.vd.onerror=a.vd.onpause=a.vd.onplay=null; a.vd.pause(); a.vd.removeAttribute('src'); if(a.url) URL.revokeObjectURL(a.url); return; } if(anim){anim.run=false; cancelAnimationFrame(anim.raf); anim=null;} }
 
 let toastT;
 /* ---------- temporizador de descanso ---------- */
@@ -1122,7 +1159,7 @@ function renderSwap(q=''){
   const s=DAYS[curDay-1].ex[swapI], cur=s.id, {sug,rest}=similar(cur);
   const norm=t=>t.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
   const nq=norm(q.trim()), ok=k=>!nq||norm(EX[k].name+' '+GROUP[EX[k].group]+' '+EX[k].prim.map(m=>NAMES[m]).join(' ')).includes(nq);
-  const item=(k,tag)=>{const x=EX[k];return `<button class="ex" data-pick="${k}">${figSvg(x,1,'th')}<span class="nm">${x.name}<small>${x.prim.map(m=>NAMES[m]).join(', ')}</small></span>${tag?`<span class="tag">${tag}</span>`:'<span></span>'}</button>`};
+  const item=(k,tag)=>{const x=EX[k];return `<button class="ex" data-pick="${k}">${thumb({id:k})}<span class="nm">${x.name}<small>${x.prim.map(m=>NAMES[m]).join(', ')}</small></span>${tag?`<span class="tag">${tag}</span>`:'<span></span>'}</button>`};
   const sg=sug.filter(ok), groups=Object.keys(GROUP).map(g=>[g,rest.filter(k=>EX[k].group===g&&ok(k))]).filter(([,l])=>l.length);
   $('#swapView').innerHTML=`
     <div class="top"><button class="back" data-go="ex" aria-label="Volver sin cambiar">←</button>
